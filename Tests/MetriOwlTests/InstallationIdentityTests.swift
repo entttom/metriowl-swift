@@ -76,3 +76,20 @@ final class InstallationIdentityTests: XCTestCase {
         XCTAssertEqual(InitOptions(installationId: "valid-installation-id").installationId, "valid-installation-id")
     }
 }
+
+final class FatalErrorMarkerTests: XCTestCase {
+    func testRecordAndTakeOnce() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("marker-\(UUID().uuidString).json")
+        FatalErrorMarker.record(sessionID: "1765270800123456", message: "Crash", fileURL: url)
+        let marker = FatalErrorMarker.take(fileURL: url)
+        XCTAssertEqual(marker?.sessionID, "1765270800123456")
+        XCTAssertEqual(marker?.message, "Crash")
+        XCTAssertNil(FatalErrorMarker.take(fileURL: url), "offered once")
+    }
+
+    func testMessageIsShortened() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("marker-\(UUID().uuidString).json")
+        FatalErrorMarker.record(sessionID: "s", message: String(repeating: "x", count: 1000), fileURL: url)
+        XCTAssertEqual(FatalErrorMarker.take(fileURL: url)?.message.count, 300)
+    }
+}

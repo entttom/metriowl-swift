@@ -4,6 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "MetriOwl",
+    defaultLocalization: "en",
     platforms: [
         .iOS(.v26),
         .macOS(.v26),
@@ -11,6 +12,7 @@ let package = Package(
     products: [
         .library(name: "MetriOwl", targets: ["MetriOwl"]),
         .library(name: "MetriOwlSupport", targets: ["MetriOwlSupport"]),
+        .library(name: "MetriOwlSupportUI", targets: ["MetriOwlSupportUI"]),
     ],
     targets: [
         .target(
@@ -21,9 +23,17 @@ let package = Package(
         .target(
             name: "MetriOwlSupport",
             dependencies: ["MetriOwl"]),
+        .target(
+            name: "MetriOwlSupportUI",
+            dependencies: ["MetriOwl", "MetriOwlSupport"],
+            resources: [.process("Resources")]),
         .testTarget(
             name: "MetriOwlTests",
             dependencies: ["MetriOwl"]
+        ),
+        .testTarget(
+            name: "MetriOwlSupportUITests",
+            dependencies: ["MetriOwlSupportUI"]
         ),
         .testTarget(
             name: "MetriOwlSupportTests",

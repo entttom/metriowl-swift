@@ -186,6 +186,9 @@ public final class MetriOwl: NSObject, @unchecked Sendable {
         guard let client = state.withLock({ $0.client }) else {
             return
         }
+        if fatal {
+            FatalErrorMarker.record(sessionID: client.currentSessionId, message: "\(type(of: error)): \(error.localizedDescription)")
+        }
 
         client.trackError(error, fatal: fatal)
     }
