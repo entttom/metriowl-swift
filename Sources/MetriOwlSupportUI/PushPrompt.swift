@@ -112,7 +112,8 @@ public struct PushPromptView: View {
 struct PushSettingsSection: View {
     @Bindable var model: PushPermissionModel = .shared
     @State private var showPrompt = false
-    @AppStorage("metriowl.announcementPush") private var announcementPush = true
+    // Off until the user switches it on: the server sends announcement pushes only after this opt-in.
+    @AppStorage("metriowl.announcementPush") private var announcementPush = false
 
     var body: some View {
         Section {

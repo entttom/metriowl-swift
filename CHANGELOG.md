@@ -1,3 +1,8 @@
+## 0.1.1 (MetriOwl)
+
+* The "Also tell me about news" switch starts off: announcement pushes are opt-in, and the switch now shows what the server knows
+* The UI texts ship as `en.lproj` / `de.lproj` strings files, so German is bundled with every SwiftPM build system
+
 ## 0.1.0 (MetriOwl)
 
 * Fork of aptabase-swift 0.4.0, renamed to MetriOwl; events go to a configurable MetriOwl host (required for self-hosted)
