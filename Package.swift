@@ -10,6 +10,7 @@ let package = Package(
     ],
     products: [
         .library(name: "MetriOwl", targets: ["MetriOwl"]),
+        .library(name: "MetriOwlSupport", targets: ["MetriOwlSupport"]),
     ],
     targets: [
         .target(
@@ -17,9 +18,17 @@ let package = Package(
             resources: [
                 .copy("PrivacyInfo.xcprivacy")
             ]),
+        .target(
+            name: "MetriOwlSupport",
+            dependencies: ["MetriOwl"]),
         .testTarget(
             name: "MetriOwlTests",
             dependencies: ["MetriOwl"]
+        ),
+        .testTarget(
+            name: "MetriOwlSupportTests",
+            dependencies: ["MetriOwlSupport", "MetriOwl"],
+            resources: [.copy("Fixtures")]
         ),
     ],
     swiftLanguageModes: [.v6]
