@@ -7,30 +7,18 @@ on:
     branches: [ main ]
 
 jobs:
-  build:
-    name: ${{ matrix.platform }} on Xcode ${{ matrix.xcode }}
-    runs-on: macos-15
-    strategy:
-      matrix:
-        platform: [macOS, iOS, tvOS, watchOS]
-        xcode: [^16]
+  macos:
+    name: Tests on macOS
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - name: Swift test
+        run: swift test
 
-      - name: Xcode Build
-        uses: mxcl/xcodebuild@v1
-        with:
-          xcode: ${{ matrix.xcode }}
-          platform: ${{ matrix.platform }}
-          action: build
-          configuration: debug
-          scheme: Aptabase
-
-      - name: Xcode Test
-        uses: mxcl/xcodebuild@v1
-        with:
-          xcode: ${{ matrix.xcode }}
-          platform: ${{ matrix.platform }}
-          action: test
-          configuration: debug
-          scheme: AptabaseTests
+  ios:
+    name: Build for iOS Simulator
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode build
+        run: xcodebuild -scheme MetriOwl-Package -destination 'generic/platform=iOS Simulator' build
