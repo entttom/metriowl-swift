@@ -11,7 +11,7 @@ jobs:
     name: Tests on macOS
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Swift test
         run: swift test
 
@@ -19,6 +19,6 @@ jobs:
     name: Build for iOS Simulator
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Xcode build
         run: xcodebuild -scheme MetriOwl-Package -destination 'generic/platform=iOS Simulator' build

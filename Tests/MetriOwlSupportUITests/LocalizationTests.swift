@@ -17,20 +17,25 @@ final class LocalizationTests: XCTestCase {
         return keys
     }
 
+    private func strings(_ language: String) throws -> [String: String] {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MetriOwlSupportUI/Resources/\(language).lproj/Localizable.strings")
+        let table = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: String]
+        return try XCTUnwrap(table, "\(language).lproj/Localizable.strings does not parse")
+    }
+
     func testEveryKeyHasGermanAndEnglish() throws {
-        let catalogURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/MetriOwlSupportUI/Resources/Localizable.xcstrings")
-        let catalog = try JSONSerialization.jsonObject(with: Data(contentsOf: catalogURL)) as? [String: Any]
-        let strings = try XCTUnwrap(catalog?["strings"] as? [String: [String: Any]])
+        let english = try strings("en")
+        let german = try strings("de")
         let keys = try sourceKeys()
         XCTAssertGreaterThan(keys.count, 40)
         for key in keys {
-            let localizations = strings[key]?["localizations"] as? [String: [String: [String: String]]]
-            XCTAssertEqual(localizations?["en"]?["stringUnit"]?["value"].map { !$0.isEmpty }, true, "en: \(key)")
-            let de = localizations?["de"]?["stringUnit"]?["value"]
+            XCTAssertEqual(english[key].map { !$0.isEmpty }, true, "en: \(key)")
+            let de = german[key]
             XCTAssertEqual(de.map { !$0.isEmpty }, true, "de: \(key)")
             if key.count > 12 { XCTAssertNotEqual(de, key, "German text must be translated: \(key)") }
         }
+        XCTAssertEqual(Set(english.keys), Set(german.keys), "both languages have the same keys")
     }
 
     func testBundleResolvesGermanAndEnglish() throws {

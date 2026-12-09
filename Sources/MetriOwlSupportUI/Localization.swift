@@ -2,7 +2,8 @@ import Foundation
 import MetriOwlSupport
 import SwiftUI
 
-/// Looks a text up in the SDK's String Catalog (`Localizable.xcstrings`, German and English). The English text is the key.
+/// Looks a text up in the SDK's strings files (`en.lproj` and `de.lproj`, `Localizable.strings`). The English text is the key.
+/// Plain strings files instead of a String Catalog: every SwiftPM build system copies them, a catalog needs a compile step some do not run.
 /// Apps can add languages by contributing more translations to the catalog.
 func tr(_ key: String.LocalizationValue) -> String {
     String(localized: key, bundle: .module)
