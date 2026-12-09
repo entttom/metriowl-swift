@@ -27,7 +27,7 @@ struct EnvironmentInfo: Sendable {
             isDebug: isDebug,
             osName: osName,
             osVersion: osVersion,
-            locale: Locale.current.languageCode ?? "",
+            locale: Locale.current.language.languageCode?.identifier ?? "",
             appVersion: appVersion ?? "",
             appBuildNumber: appBuildNumber ?? "",
             deviceModel: deviceModel
@@ -46,10 +46,7 @@ struct EnvironmentInfo: Sendable {
         #if os(macOS) || targetEnvironment(macCatalyst)
         "macOS"
         #elseif os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            return "iPadOS"
-        }
-        return "iOS"
+        return onMainThread { UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS" }
         #elseif os(watchOS)
         "watchOS"
         #elseif os(tvOS)
@@ -66,7 +63,8 @@ struct EnvironmentInfo: Sendable {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         return "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
         #elseif os(iOS) || os(tvOS) || os(visionOS)
-        UIDevice.current.systemVersion
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        return os.patchVersion == 0 ? "\(os.majorVersion).\(os.minorVersion)" : "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
         #elseif os(watchOS)
         WKInterfaceDevice.current().systemVersion
         #else
@@ -107,3 +105,14 @@ struct EnvironmentInfo: Sendable {
         }
     }
 }
+
+
+#if os(iOS) || os(visionOS) || os(tvOS)
+/// UIKit's device properties belong to the main actor; the SDK may be initialized from any thread.
+private func onMainThread<T: Sendable>(_ body: @MainActor @Sendable () -> T) -> T {
+    if Thread.isMainThread {
+        return MainActor.assumeIsolated(body)
+    }
+    return DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
+}
+#endif

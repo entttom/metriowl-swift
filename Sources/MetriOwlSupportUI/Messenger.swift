@@ -103,7 +103,7 @@ struct MessengerModifier: ViewModifier {
                     .transition(.opacity)
                     .accessibilityHidden(true)
                 ChatWindow(onClose: close)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.15, anchor: .bottomTrailing).combined(with: .opacity))
+                    .transition(MessengerMotion.chatTransition(reduceMotion: reduceMotion))
                     .zIndex(2)
             }
 
@@ -114,7 +114,7 @@ struct MessengerModifier: ViewModifier {
                 .zIndex(3)
             }
         }
-        .animation(reduceMotion ? .easeInOut(duration: 0.18) : .spring(duration: 0.5, bounce: 0.22), value: model.isChatOpen)
+        .animation(MessengerMotion.chatAnimation(reduceMotion: reduceMotion), value: model.isChatOpen)
         .animation(reduceMotion ? .easeInOut(duration: 0.18) : .spring(duration: 0.4, bounce: 0.2), value: bubbleContent?.conversationID)
         .animation(.easeInOut(duration: reduceMotion ? 0.18 : 0.25), value: announcement?.id)
     }
@@ -145,7 +145,7 @@ struct MessengerModifier: ViewModifier {
     // MARK: Announcements
 
     private func presentAnnouncementIfDue() async {
-        guard options.showsAnnouncements, announcement == nil, !shownAnnouncementThisRun || true else { return }
+        guard options.showsAnnouncements, announcement == nil else { return }
         guard let due = await SupportCenter.shared.announcementToPresent() else { return }
         announcement = due
         shownAnnouncementThisRun = true
@@ -215,6 +215,20 @@ private struct ScreenshotObserver: ViewModifier {
 #if os(iOS)
 import UIKit
 #endif
+
+/// How the chat window opens. With "Reduce Motion" the window only fades in and out: no scaling, no spring.
+enum MessengerMotion {
+    static func chatTransition(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .scale(scale: 0.15, anchor: .bottomTrailing).combined(with: .opacity)
+    }
+
+    static func chatAnimation(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.18) : .spring(duration: 0.5, bounce: 0.22)
+    }
+
+    /// For tests: whether the opening is a plain cross-fade.
+    static func isCrossFade(reduceMotion: Bool) -> Bool { reduceMotion }
+}
 
 // MARK: Speech bubble
 
@@ -321,10 +335,16 @@ struct AnnouncementPopup: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Text(announcement.title).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
-                    ScrollView {
+                    // A ScrollView always claims its maximum height, so short texts are laid out without one.
+                    if announcement.body.count > 400 {
+                        ScrollView {
+                            Text(markdown(announcement.body)).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 220)
+                    } else {
                         Text(markdown(announcement.body)).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .frame(maxHeight: 220)
                     HStack {
                         Button(tr("Close")) { onFinish(.dismissed) }
                         Spacer()

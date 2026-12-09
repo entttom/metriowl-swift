@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Appearance" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Darstellung" } } } },
+    "Automatic" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Automatisch" } } } },
+    "Light" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Hell" } } } },
+    "Dark" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Dunkel" } } } },
+    "Support" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Support" } } } },
+    "Help & Feedback" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Hilfe & Feedback" } } } },
+    "Notifications" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Mitteilungen" } } } },
+    "Try the triggers" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Auslöser ausprobieren" } } } },
+    "Simulate a screenshot" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Screenshot simulieren" } } } },
+    "Simulate a crash (marker for the next start)" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Absturz simulieren (Merker für den nächsten Start)" } } } },
+    "Shake the device (Simulator: Device > Shake) to report a problem." : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Schüttle das Gerät (Simulator: Gerät > Schütteln), um ein Problem zu melden." } } } },
+    "MetriOwl Example" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "MetriOwl Beispiel" } } } }
+  },
+  "version" : "1.0"
+}

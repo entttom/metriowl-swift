@@ -45,7 +45,7 @@ open class MetriOwlAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency
 import AppKit
 
 /// Optional app delegate that connects push to the SDK (see the iOS variant).
-open class MetriOwlAppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
+open class MetriOwlAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     open func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
     }

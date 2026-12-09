@@ -15,7 +15,7 @@ public struct SupportView: View {
     @Bindable private var model: SupportModel
     private let closeAction: (() -> Void)?
     @State private var selection: Route?
-    @State private var visibility: NavigationSplitViewVisibility = .automatic
+    @State private var visibility: NavigationSplitViewVisibility = .all
 
     /// - Parameter onClose: Adds a close button (use it when the view is shown in a sheet or in the messenger window).
     public init(onClose: (() -> Void)? = nil) {

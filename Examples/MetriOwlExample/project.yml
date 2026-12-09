@@ -1,0 +1,60 @@
+name: MetriOwlExample
+options:
+  bundleIdPrefix: com.metriowl
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  MetriOwl:
+    path: ../..
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  MetriOwlExample:
+    type: application
+    platform: iOS
+    supportedDestinations: [iOS]
+    sources:
+      - path: Sources
+    dependencies:
+      - package: MetriOwl
+        product: MetriOwl
+      - package: MetriOwl
+        product: MetriOwlSupport
+      - package: MetriOwl
+        product: MetriOwlSupportUI
+    entitlements:
+      path: MetriOwlExample.entitlements
+      properties:
+        aps-environment: development
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: MetriOwl Example
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes: [remote-notification]
+        CFBundleLocalizations: [en, de]
+        CFBundleDevelopmentRegion: en
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        PRODUCT_BUNDLE_IDENTIFIER: com.metriowl.example
+        GENERATE_INFOPLIST_FILE: NO

@@ -1,3 +1,10 @@
+## 0.1.0 (MetriOwl)
+
+* Fork of aptabase-swift 0.4.0, renamed to MetriOwl; events go to a configurable MetriOwl host (required for self-hosted)
+* The SDK keeps the installation id (`analytics-installation-id`) and adds it to every event, so apps coming from the Aptabase SDK keep their installation
+* Adds `MetriOwlSupport` (registration, Keychain secret, conversations, offline queue with Idempotency-Key, ETag polling with backoff, image sanitizer, announcements, push token) and `MetriOwlSupportUI` (SupportView, messenger, announcement popup, shake, screenshot and crash follow-up, notification pre-prompt)
+* Swift 6 language mode, iOS 26 and macOS 26 minimum
+
 ## 0.4.0
 
 * Adds error reporting: `Aptabase.shared.trackError(error)` and `trackError(error, fatal: true)` post structured error reports (type, message, stack trace, severity, kind) to the `Errors` page https://github.com/aptabase/aptabase-swift/pull/39

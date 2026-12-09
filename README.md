@@ -1,146 +1,76 @@
-![Aptabase](https://aptabase.com/og.png)
+# MetriOwl Swift SDK
 
-# Swift SDK for Aptabase
+Usage analytics, in-app support, announcements and push for iOS, iPadOS and macOS apps, talking to a
+[MetriOwl](https://metriowl.com) server. The analytics core is a fork of
+[aptabase-swift](https://github.com/aptabase/aptabase-swift) (MIT, see `LICENSE`); the support parts are new.
 
-[![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Faptabase%2Faptabase-swift%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/aptabase/aptabase-swift)
-[![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Faptabase%2Faptabase-swift%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/aptabase/aptabase-swift)
+Requires iOS 26, iPadOS 26 or macOS 26, Swift 6.2.
 
-
-Instrument your apps with Aptabase, an Open Source, Privacy-First and Simple Analytics for Mobile, Desktop and Web Apps.
+| Product | What it is for |
+| --- | --- |
+| `MetriOwl` | Events and error reports (Aptabase-compatible `/api/v0/events`, `/api/v0/error`). No UI. |
+| `MetriOwlSupport` | Support client without UI: registration, secret in the Keychain, conversations, offline queue, image sanitizer, announcements, push token. |
+| `MetriOwlSupportUI` | SwiftUI: `SupportView`, the messenger (`.metriowlMessenger()`), the notification pre-prompt. German and English, light, dark and automatic, iPhone and iPad. |
 
 ## Install
 
-#### Option 1: Swift Package Manager
-
-Add the following lines to your `Package.swift` file:
+Swift Package Manager, in Xcode (File > Add Package Dependencies) or in `Package.swift`:
 
 ```swift
-let package = Package(
-    ...
-    dependencies: [
-        ...
-        .package(name: "Aptabase", url: "https://github.com/aptabase/aptabase-swift.git", from: "0.4.0"),
-    ],
-    targets: [
-        .target(
-            name: "MyApp",
-            dependencies: ["Aptabase"] // Add as a dependency
-        )
-    ]
-)
+.package(url: "https://github.com/entttom/metriowl-swift", from: "0.1.0")
 ```
 
-#### Option 2: Adding package dependencies with Xcode
+Until the repository is public, use a local path: `.package(path: "../metriowl-swift")`.
 
-Use this [guide](https://developer.apple.com/documentation/xcode/adding-package-dependencies-to-your-app) to add `aptabase-swift` to your project. Use https://github.com/aptabase/aptabase-swift for the URL when Xcode asks.
-
-#### Option 3: CocoaPods
-
-Aptabase is also available through CocoaPods. To install it, simply add the following line to your Podfile:
-
-```ruby
-pod 'Aptabase', :git => 'https://github.com/aptabase/aptabase-swift.git', :tag => '0.4.0'
-```
-
-
-## Usage
-
-> If you're targeting macOS, you must first enable the `Outgoing Connections (Client)` checkbox under the `App Sandbox` section.
-
-First, you need to get your `App Key` from Aptabase, you can find it in the `Instructions` menu on the left side menu.
-
-Initialized the SDK as early as possible in your app, for example:
+## Analytics
 
 ```swift
-import SwiftUI
-import Aptabase
+import MetriOwl
 
-@main
-struct ExampleApp: App {
-    init() {
-        Aptabase.shared.initialize(appKey: "<YOUR_APP_KEY>") // 👈 this is where you enter your App Key
-    }
-    
-    var body: some Scene {
-        WindowGroup {
-            MainView()
-        }
-    }
+MetriOwl.shared.initialize(appKey: "A-SH-1234567890", with: InitOptions(host: "https://metriowl.example.com"))
+MetriOwl.shared.trackEvent("level_finished", with: ["score": 42])
+```
+
+The host is required: there is no hosted MetriOwl service you could reach without it. The SDK adds an `installation_id`
+property to every event. It reads the id from `Application Support/analytics-installation-id`, the file the Aptabase
+wrapper pattern uses, so an app moving from the Aptabase SDK keeps its installation (a test covers this).
+
+## Support
+
+```swift
+import MetriOwlSupportUI
+
+WindowGroup {
+    ContentView()
+        .metriowlMessenger(MessengerOptions(shakeToReport: true, screenshotPrompt: true, crashFollowUp: true))
 }
 ```
 
-You can also pass options to customize behavior:
+- `.metriowlMessenger()` shows a speech bubble when the team has answered, opens an animated chat window (a short
+  cross-fade with "Reduce Motion") and shows an announcement once per device.
+- Shake, screenshot and crash follow-up are off by default; each is a switch in `MessengerOptions`.
+- `SupportView()` is the full list with new conversation, photos (location and EXIF are removed, areas can be blacked
+  out before sending) and a diagnostics toggle. Present it in a sheet: `.sheet { SupportView(onClose: { ... }) }`.
+- `.metriowlPushPrompt(isPresented:)` shows the explanation before the system prompt. It follows App Review guideline
+  5.1.1(iv): one neutral "Continue" button, no way to skip, the system prompt follows immediately. After a denial it
+  explains and links to Settings.
+- Without UI: `MetriOwl.shared.support` (`MetriOwlSupport`) gives you `createConversation`, `send`, `conversations`
+  and the rest.
 
-```swift
-Aptabase.shared.initialize(appKey: "<YOUR_APP_KEY>", with: InitOptions(
-    host: "https://your-self-hosted-instance.com",  // For self-hosted Aptabase
-    flushInterval: 30,                               // Custom flush interval in seconds
-    trackingMode: .asRelease,                         // Force release mode
-    appVersion: "2.0.0"                               // Override the app version
-))
-```
+Push needs the Push Notifications capability and `MetriOwlAppDelegate` (or your own forwarding of the token to
+`support.registerPushToken`). Messages the user sends while offline are queued and sent later with a stable
+`Idempotency-Key`.
 
-- `host` — Custom server URL for self-hosted Aptabase instances (required for `A-SH-*` app keys)
-- `flushInterval` — Interval in seconds for batching and sending events (default: automatic)
-- `trackingMode` — `.readFromEnvironment` (default), `.asDebug`, or `.asRelease`
-- `appVersion` — Override the app version reported with events (default: read from app bundle)
+## Example and tests
 
-Afterward, you can start tracking events with `trackEvent`:
+`Examples/MetriOwlExample` (generate the project with `xcodegen`) and `Examples/MockServer/server.py` (a small in-memory
+support server on port 8765) let you try everything in the simulator. `swift test` runs the unit tests, including the
+recorded protocol fixtures.
 
-Delivery starts when the SDK is initialized, including in macOS app extensions
-that do not receive application activation notifications. Initialize on the main
-thread so the delivery timer uses the main run loop. The configured flush interval
-also controls retries after transient failures. Events remain in memory, so an
-extension terminated before delivery can lose pending events.
+## Auf Deutsch
 
-```swift
-import Aptabase
-
-Aptabase.shared.trackEvent("app_started") // An event with no properties
-Aptabase.shared.trackEvent("screen_view", with: ["name": "Settings"]) // An event with a custom property
-```
-
-A few important notes:
-
-1. The SDK will automatically enhance the event with some useful information, like the OS, the app version, and other things.
-2. You're in control of what gets sent to Aptabase. This SDK does not automatically track any events, you need to call `trackEvent` manually.
-   - Because of this, it's generally recommended to at least track an event at startup
-3. The `trackEvent` function is a non-blocking operation as it runs in the background.
-4. Only strings and numbers values are allowed on custom properties
-
-## Error Reporting
-
-> Error reporting is in beta. Reports appear on the `Errors` page of your Aptabase dashboard.
-
-Use `trackError` to report errors you've caught and handled:
-
-```swift
-import Aptabase
-
-do {
-    try someFailingFunction()
-} catch {
-    Aptabase.shared.trackError(error) // severity: error
-}
-```
-
-For errors your app can't recover from, mark the report as fatal:
-
-```swift
-Aptabase.shared.trackError(error, fatal: true) // severity: fatal
-```
-
-A few important notes about error reporting:
-
-1. Each report includes the error type, message, stack trace, severity (`error` or `fatal`) and how it was captured (`handled`, or `crash` when `fatal` is set). Swift errors are reported under their type name with their description; errors from Apple frameworks (`NSError`, `URLError`, `CocoaError`) are grouped by domain and code, for example `NSURLErrorDomain -1009`.
-2. The stack trace is captured where `trackError` is called, since Swift errors carry no stack of their own. The SDK's own frames are removed so the first frame is your call site.
-3. Reports are sent immediately and kept in memory for retry when the network is unavailable (up to 25 pending reports). They are not persisted to disk, so a report may be lost if the app terminates right after `trackError` returns.
-4. Fields longer than the server accepts (for example a 10,000 character stack trace) are truncated rather than rejected.
-5. Errors count against a separate monthly error quota. When the quota is exhausted, the server rejects new reports until it resets.
-6. Uncaught exceptions and crashes are not reported automatically yet. Call `trackError` from your own error handling.
-
-## Preparing for Submission to Apple App Store
-
-When submitting your app to the Apple App Store, you'll need to fill out the `App Privacy` form. You can find all the answers on our [How to fill out the Apple App Privacy when using Aptabase](https://aptabase.com/docs/apple-app-privacy) guide.
-
-For AI/LLM integration instructions, see [llms.txt](./llms.txt)
+Das MetriOwl-Swift-SDK sammelt Nutzungsdaten (Fork von aptabase-swift) und bringt In-App-Support mit: Unterhaltungen,
+Fotos ohne Standort- und Kameradaten (Bereiche lassen sich schwärzen), Ankündigungen und Push. Einbinden per Swift Package
+Manager, `.metriowlMessenger()` an die Wurzel-View hängen, fertig. Alle Texte gibt es auf Deutsch und Englisch, die
+Oberfläche folgt Hell, Dunkel oder der Systemeinstellung und läuft auf iPhone und iPad. Der Host des Servers ist Pflicht:
+`InitOptions(host:)`.

@@ -150,9 +150,68 @@ struct PushSettingsSection: View {
 
 extension View {
     /// Presents the explanation before the system prompt for notifications. The sheet has one "Continue" button and no way to skip it.
+    ///
+    /// The sheet looks at the permission first: only while the system has not asked yet does it show the explanation (whose
+    /// Continue button triggers the system prompt). After a denial it explains and links to Settings instead of asking
+    /// again; when notifications are already on, it closes by itself.
     public func metriowlPushPrompt(isPresented: Binding<Bool>) -> some View {
         sheet(isPresented: isPresented) {
-            PushPromptView { isPresented.wrappedValue = false }
+            PushPromptRouter { isPresented.wrappedValue = false }
         }
+    }
+}
+
+/// Picks the right screen for the current permission.
+struct PushPromptRouter: View {
+    @Bindable private var model = PushPermissionModel.shared
+    let onFinished: () -> Void
+
+    var body: some View {
+        Group {
+            switch model.status {
+            case .notDetermined:
+                PushPromptView(model: model, onFinished: onFinished)
+            case .denied:
+                PushDeniedView(onFinished: onFinished)
+            case .authorized:
+                Color.clear.onAppear { onFinished() }
+            case .unknown:
+                ProgressView()
+            }
+        }
+        .task { if model.status == .unknown { await model.refresh() } }
+    }
+}
+
+/// Shown instead of the explanation when the permission was already denied: nothing to ask, so a way to Settings and a way out.
+struct PushDeniedView: View {
+    let onFinished: () -> Void
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Spacer(minLength: 0)
+            Image(systemName: "bell.slash")
+                .font(.system(size: 56))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(spacing: 10) {
+                Text(tr("Notifications are off")).font(.title2.bold()).multilineTextAlignment(.center)
+                Text(tr("To be notified about replies, turn on notifications for this app in the Settings app."))
+                    .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            Spacer(minLength: 0)
+            VStack(spacing: 12) {
+                Button { openSystemSettings() } label: { Text(tr("Open Settings")).frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                Button(tr("Close")) { onFinished() }
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity)
+        #if os(macOS)
+        .frame(minWidth: 380, minHeight: 360)
+        #endif
     }
 }

@@ -521,7 +521,7 @@ public actor SupportCenter {
         guard configurationProvider() != nil else { return outcomes }
         let task = Task { [self] in
             let result = await processOutbox(ignoreSchedule: ignoreSchedule)
-            await setOutcomes(result)
+            setOutcomes(result)
         }
         outboxTask = task
         await task.value
