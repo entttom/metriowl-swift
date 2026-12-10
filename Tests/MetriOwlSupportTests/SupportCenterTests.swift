@@ -31,6 +31,42 @@ final class SupportCenterTests: XCTestCase {
         XCTAssertEqual(secrets.secret(account: "\(Placeholders.appKey)|\(Placeholders.installation)"), "EXAMPLE-INSTALLATION-SECRET-0123456789ab")
     }
 
+    func testOnFirstMessageAsksTheServerNothingUntilTheFirstMessage() async throws {
+        let transport = FakeTransport { request, _ in
+            if request.url!.path.hasSuffix("/register") { return fixtureResponse("01_register") }
+            if request.url!.path.hasSuffix("/conversations") { return fixtureResponse("05_conversation_create") }
+            return fixtureResponse("02_state_empty")
+        }
+        let (center, _, secrets) = makeCenter(transport: transport)
+        await center.setRegistrationMode(.onFirstMessage)
+
+        _ = await center.refreshState(reason: .launch)
+        _ = await center.refreshState(reason: .manual)
+        let list = try await center.conversations()
+        XCTAssertEqual(list, [])
+        XCTAssertEqual(transport.requests.count, 0)
+
+        _ = try await center.createConversation(NewConversationDraft(category: .bug, subject: "Crash", body: "It closes."))
+        XCTAssertEqual(transport.requests(path: "/register").count, 1)
+        XCTAssertNotNil(secrets.secret(account: "\(Placeholders.appKey)|\(Placeholders.installation)"))
+
+        _ = await center.refreshState(reason: .manual)
+        XCTAssertEqual(transport.requests(path: "/state").count, 1)
+    }
+
+    func testOnFirstMessageKeepsAskingOnceRegistered() async throws {
+        let transport = FakeTransport { _, _ in fixtureResponse("02_state_empty") }
+        let secrets = InMemorySecretStore()
+        try secrets.store("OLD-SECRET", account: "\(Placeholders.appKey)|\(Placeholders.installation)")
+        let (center, _, _) = makeCenter(transport: transport, secrets: secrets)
+        await center.setRegistrationMode(.onFirstMessage)
+
+        _ = await center.refreshState(reason: .launch)
+
+        XCTAssertEqual(transport.requests(path: "/state").count, 1)
+        XCTAssertEqual(transport.requests(path: "/register").count, 0)
+    }
+
     func testTheSecretIsNeverWrittenToDisk() async throws {
         let transport = FakeTransport { request, _ in
             request.url!.path.hasSuffix("/register") ? fixtureResponse("01_register") : fixtureResponse("02_state_empty")

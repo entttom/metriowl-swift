@@ -34,6 +34,8 @@ MetriOwl.shared.trackEvent("level_finished", with: ["score": 42])
 The host is required: there is no hosted MetriOwl service you could reach without it. The SDK adds an `installation_id`
 property to every event. It reads the id from `Application Support/analytics-installation-id`, the file the Aptabase
 wrapper pattern uses, so an app moving from the Aptabase SDK keeps its installation (a test covers this).
+`InitOptions(host: ..., sendsInstallationId: false)` sends events without it; MetriOwl then counts sessions instead of
+installations. The id stays on the device for support.
 
 ## Support
 
@@ -49,6 +51,9 @@ WindowGroup {
 - `.metriowlMessenger()` shows a speech bubble when the team has answered, opens an animated chat window (a short
   cross-fade with "Reduce Motion") and shows an announcement once per device.
 - Shake, screenshot and crash follow-up are off by default; each is a switch in `MessengerOptions`.
+- `MessengerOptions(registration: .onFirstMessage)` registers the installation only when the user sends a first message.
+  Until then the SDK asks the server nothing, so the bubble and announcements reach only users who have written once.
+  The default `.onLaunch` registers on the first state request at launch.
 - `SupportView()` is the full list with new conversation, photos (location and EXIF are removed, areas can be blacked
   out before sending) and a diagnostics toggle. Present it in a sheet: `.sheet { SupportView(onClose: { ... }) }`.
 - `.metriowlPushPrompt(isPresented:)` shows the explanation before the system prompt. It follows App Review guideline

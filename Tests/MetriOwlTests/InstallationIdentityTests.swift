@@ -74,6 +74,8 @@ final class InstallationIdentityTests: XCTestCase {
     func testInitOptionsIgnoresAnInvalidInstallationId() {
         XCTAssertNil(InitOptions(installationId: "x").installationId)
         XCTAssertEqual(InitOptions(installationId: "valid-installation-id").installationId, "valid-installation-id")
+        XCTAssertTrue(InitOptions().sendsInstallationId)
+        XCTAssertFalse(InitOptions(sendsInstallationId: false).sendsInstallationId)
     }
 }
 

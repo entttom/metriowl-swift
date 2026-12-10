@@ -1,3 +1,8 @@
+## 0.2.0 (MetriOwl)
+
+* `InitOptions(sendsInstallationId:)`: pass `false` to send events without `installation_id` (MetriOwl then counts sessions instead of installations); the default stays `true`
+* `RegistrationMode` and `MessengerOptions(registration:)`: with `.onFirstMessage` the installation registers with the support server only when the user sends a first message, and until then the SDK asks the server nothing (no bubble, no announcements); the default stays `.onLaunch`
+
 ## 0.1.1 (MetriOwl)
 
 * The "Also tell me about news" switch starts off: announcement pushes are opt-in, and the switch now shows what the server knows

@@ -15,6 +15,24 @@ private actor Capture: URLSessionProtocol {
 final class HostTests: XCTestCase {
     private let env = EnvironmentInfo(isDebug: true, osName: "iOS", osVersion: "26.0", appVersion: "1.0", deviceModel: "iPhone")
 
+    @MainActor func testEventsWithoutInstallationIdCarryNone() async throws {
+        let received = expectation(description: "events request")
+        let capture = Capture(received)
+        let client = MetriOwlClient(appKey: "A-SH-TESTKEY", baseUrl: "https://app.metriowl.example", env: env,
+                                    options: InitOptions(flushInterval: 3600, sendsInstallationId: false), installationId: nil, session: capture)
+        defer { client.stopPolling() }
+        await client.trackEvent("opened", with: ["screen": .string("home")])
+        await client.flush()
+        await fulfillment(of: [received], timeout: 2)
+
+        let captured = await capture.requests
+        let request = try XCTUnwrap(captured.first)
+        let events = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [[String: Any]])
+        let props = try XCTUnwrap(events.first?["props"] as? [String: Any])
+        XCTAssertNil(props["installation_id"])
+        XCTAssertEqual(props["screen"] as? String, "home")
+    }
+
     @MainActor func testEventsGoToTheConfiguredMetriOwlHostWithAppKeyAndInstallationId() async throws {
         let received = expectation(description: "events request")
         let capture = Capture(received)

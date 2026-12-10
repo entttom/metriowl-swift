@@ -2,7 +2,7 @@ import Foundation
 
 @MainActor
 final class MetriOwlClient {
-    private static let sdkVersion = "metriowl-swift@0.1.1"
+    private static let sdkVersion = "metriowl-swift@0.2.0"
     // Session expires after 1 hour of inactivity
     private static let sessionTimeout: TimeInterval = 1 * 60 * 60
 

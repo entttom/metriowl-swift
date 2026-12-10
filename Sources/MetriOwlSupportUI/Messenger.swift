@@ -15,9 +15,12 @@ public struct MessengerOptions: Sendable, Equatable {
     public var screenshotPrompt: Bool
     /// Offer to describe what happened after the app ended with a fatal error in its last run.
     public var crashFollowUp: Bool
+    /// When the installation registers with the server; see ``RegistrationMode``.
+    public var registration: RegistrationMode
 
     public init(showsBubble: Bool = true, showsAnnouncements: Bool = true, shakeToReport: Bool = false,
-                screenshotPrompt: Bool = false, crashFollowUp: Bool = false) {
+                screenshotPrompt: Bool = false, crashFollowUp: Bool = false, registration: RegistrationMode = .onLaunch) {
+        self.registration = registration
         self.showsBubble = showsBubble
         self.showsAnnouncements = showsAnnouncements
         self.shakeToReport = shakeToReport
@@ -53,6 +56,7 @@ struct MessengerModifier: ViewModifier {
         content
             .overlay { overlays }
             .task {
+                await SupportCenter.shared.setRegistrationMode(options.registration)
                 model.start()
                 if options.crashFollowUp { MetriOwl.shared.installUncaughtExceptionMarker() }
                 if options.shakeToReport { ShakeDetector.shared.enable() }

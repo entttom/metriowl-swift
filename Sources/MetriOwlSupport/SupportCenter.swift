@@ -77,6 +77,15 @@ public enum StateRefreshReason: Sendable {
     case launch, foreground, chatOpen, poll, manual
 }
 
+/// When an installation registers with the support server (and so sends its installation id).
+public enum RegistrationMode: Sendable, Equatable {
+    /// On the first state request, usually at launch: the bubble, announcements and the server's switches work for everyone.
+    case onLaunch
+    /// Only when the user sends a first message. Until then the SDK asks the server nothing: no bubble, no announcements,
+    /// and the shake, screenshot and crash prompts use their defaults.
+    case onFirstMessage
+}
+
 /// Changes the UI reacts to.
 public enum SupportUpdate: Sendable, Equatable {
     case state(SupportState)
@@ -117,6 +126,7 @@ public actor SupportCenter {
     private var monitor: NWPathMonitor?
     private var appStateProvider: (@Sendable () -> JSONValue?)?
     private var offline = false
+    private var registrationMode: RegistrationMode = .onLaunch
 
     /// The minimum time between two state requests triggered by the app (foreground changes are cheap with ETag, but counted).
     static let minimumStateInterval: TimeInterval = 5
@@ -203,6 +213,17 @@ public actor SupportCenter {
 
     // MARK: Registration and authenticated requests
 
+    /// When the installation registers with the server. Set it before the first state request (the messenger does so from
+    /// ``MessengerOptions``).
+    public func setRegistrationMode(_ mode: RegistrationMode) { registrationMode = mode }
+
+    /// Whether requests that only look for news can be left out: the installation registers on its first message and has not yet.
+    private var staysUnregistered: Bool {
+        guard registrationMode == .onFirstMessage, registrationTask == nil, persistence.outbox.isEmpty,
+              let configuration = try? api().1 else { return false }
+        return secrets.secret(account: account(configuration)) == nil
+    }
+
     private func ensureSecret() async throws -> String {
         let (api, configuration) = try api()
         if let secret = secrets.secret(account: account(configuration)) { return secret }
@@ -244,6 +265,7 @@ public actor SupportCenter {
     @discardableResult
     public func refreshState(reason: StateRefreshReason = .manual) async -> SupportState? {
         if !foreground, reason == .poll { return persistence.state }
+        if staysUnregistered { return persistence.state }
         let now = clock()
         if reason != .manual, reason != .chatOpen, let last = lastStateRefresh, now.timeIntervalSince(last) < Self.minimumStateInterval {
             return persistence.state
@@ -348,6 +370,7 @@ public actor SupportCenter {
     // MARK: Conversations
 
     public func conversations() async throws -> [Conversation] {
+        if staysUnregistered { return [] }
         let (data, response) = try await authenticated { api, secret in api.conversations(secret: secret) }
         let (api, _) = try api()
         return try api.decode(ConversationListResponse.self, data, response).conversations

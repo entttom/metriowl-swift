@@ -88,7 +88,8 @@ public final class MetriOwl: NSObject, @unchecked Sendable {
         )
 
         if let oldClient { Task { @MainActor in oldClient.stopPolling() } }
-        let client = MetriOwlClient(appKey: appKey, baseUrl: trimmedBase, env: env, options: options, installationId: installationID)
+        let client = MetriOwlClient(appKey: appKey, baseUrl: trimmedBase, env: env, options: options,
+                                    installationId: (options?.sendsInstallationId ?? true) ? installationID : nil)
         state.withLock { state in
             state.client = client
             state.configuration = configuration
