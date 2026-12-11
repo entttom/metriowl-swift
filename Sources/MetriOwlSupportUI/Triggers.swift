@@ -36,18 +36,23 @@ extension UIWindow {
         defer { hookLock.unlock() }
         guard !installed else { return }
         installed = true
-        let original = #selector(UIResponder.motionEnded(_:with:))
-        let replacement = #selector(UIWindow.metriOwl_motionEnded(_:with:))
-        guard let originalMethod = class_getInstanceMethod(UIWindow.self, original),
-              let replacementMethod = class_getInstanceMethod(UIWindow.self, replacement) else { return }
-        method_exchangeImplementations(originalMethod, replacementMethod)
-    }
-
-    @objc func metriOwl_motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
-        // After the exchange this name runs the original implementation.
-        metriOwl_motionEnded(motion, with: event)
-        if motion == .motionShake {
-            NotificationCenter.default.post(name: .metriOwlDeviceDidShake, object: nil)
+        let selector = #selector(UIResponder.motionEnded(_:with:))
+        guard let method = class_getInstanceMethod(UIWindow.self, selector) else { return }
+        typealias MotionEnded = @convention(c) (AnyObject, Selector, Int, UIEvent?) -> Void
+        let original = unsafeBitCast(method_getImplementation(method), to: MotionEnded.self)
+        // UIKit's implementation passes the event on to the next responder under the selector it was called with,
+        // so it has to be called with the original one.
+        let block: @convention(block) (UIWindow, Int, UIEvent?) -> Void = { window, motion, event in
+            original(window, selector, motion, event)
+            if motion == UIEvent.EventSubtype.motionShake.rawValue {
+                NotificationCenter.default.post(name: .metriOwlDeviceDidShake, object: nil)
+            }
+        }
+        let hook = imp_implementationWithBlock(block)
+        // UIWindow inherits motionEnded from UIResponder: add its own method instead of changing the inherited one,
+        // which every view and view controller shares.
+        if !class_addMethod(UIWindow.self, selector, hook, method_getTypeEncoding(method)) {
+            method_setImplementation(method, hook)
         }
     }
 }

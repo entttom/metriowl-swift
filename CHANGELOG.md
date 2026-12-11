@@ -1,3 +1,7 @@
+## 0.2.1 (MetriOwl)
+
+* Fixes a crash on every shake with `MessengerOptions(shakeToReport: true)` (`unrecognized selector … metriOwl_motionEnded:with:`): the shake hook now changes only `UIWindow`, not `UIResponder`
+
 ## 0.2.0 (MetriOwl)
 
 * `InitOptions(sendsInstallationId:)`: pass `false` to send events without `installation_id` (MetriOwl then counts sessions instead of installations); the default stays `true`
