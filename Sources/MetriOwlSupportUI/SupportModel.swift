@@ -21,6 +21,11 @@ public final class SupportModel {
     public var preparedReport: PreparedReport?
     /// Whether the chat window of the messenger is open.
     public var isChatOpen = false
+    /// Whether the app switched shake-to-report on in its ``MessengerOptions``.
+    var shakeConfigured = false
+
+    /// Whether a shake can lead to the report offer at all (the user's own choice comes on top).
+    var offersShake: Bool { shakeConfigured && (state?.settings.shakeEnabled ?? true) }
 
     private let center: SupportCenter
     private var updatesTask: Task<Void, Never>?

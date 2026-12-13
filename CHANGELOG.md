@@ -1,3 +1,7 @@
+## 0.3.0 (MetriOwl)
+
+* Users can turn off shake-to-report: `SupportView` shows a "Shake to report a problem" switch when the app uses `MessengerOptions(shakeToReport: true)` and the team allows it; `MetriOwlShakeToggle` and `MetriOwlShakeSetting` put the same choice into your own settings
+
 ## 0.2.1 (MetriOwl)
 
 * Fixes a crash on every shake with `MessengerOptions(shakeToReport: true)` (`unrecognized selector … metriOwl_motionEnded:with:`): the shake hook now changes only `UIWindow`, not `UIResponder`

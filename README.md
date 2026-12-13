@@ -51,6 +51,8 @@ WindowGroup {
 - `.metriowlMessenger()` shows a speech bubble when the team has answered, opens an animated chat window (a short
   cross-fade with "Reduce Motion") and shows an announcement once per device.
 - Shake, screenshot and crash follow-up are off by default; each is a switch in `MessengerOptions`.
+- Users can turn off shake-to-report in `SupportView`. For your own settings screen there is `MetriOwlShakeToggle()`,
+  or read and write `MetriOwlShakeSetting.isEnabled`.
 - `MessengerOptions(registration: .onFirstMessage)` registers the installation only when the user sends a first message.
   Until then the SDK asks the server nothing, so the bubble and announcements reach only users who have written once.
   The default `.onLaunch` registers on the first state request at launch.

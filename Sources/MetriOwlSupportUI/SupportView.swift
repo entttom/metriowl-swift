@@ -130,6 +130,12 @@ public struct SupportView: View {
             }
 
             PushSettingsSection()
+
+            #if os(iOS)
+            if model.offersShake {
+                Section { MetriOwlShakeToggle() }
+            }
+            #endif
         }
         .refreshable { await model.reloadConversations(); await model.refreshState(.manual) }
         .overlay {

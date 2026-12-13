@@ -3,7 +3,8 @@ import MetriOwlSupport
 import SwiftUI
 
 /// Which parts of the messenger are on. The three triggers are off unless you switch them on, and the team can still
-/// switch each of them off in the MetriOwl settings of the app.
+/// switch each of them off in the MetriOwl settings of the app. The user can turn off the shake offer in ``SupportView``
+/// (see ``MetriOwlShakeSetting``).
 public struct MessengerOptions: Sendable, Equatable {
     /// Show the speech bubble when the team has answered.
     public var showsBubble: Bool
@@ -57,6 +58,7 @@ struct MessengerModifier: ViewModifier {
             .overlay { overlays }
             .task {
                 await SupportCenter.shared.setRegistrationMode(options.registration)
+                model.shakeConfigured = options.shakeToReport
                 model.start()
                 if options.crashFollowUp { MetriOwl.shared.installUncaughtExceptionMarker() }
                 if options.shakeToReport { ShakeDetector.shared.enable() }
@@ -74,7 +76,7 @@ struct MessengerModifier: ViewModifier {
             }
             .onChange(of: model.state) { _, _ in Task { await presentAnnouncementIfDue() } }
             .onReceive(NotificationCenter.default.publisher(for: .metriOwlDeviceDidShake)) { _ in
-                guard options.shakeToReport, model.state?.settings.shakeEnabled ?? true else { return }
+                guard model.offersShake, MetriOwlShakeSetting.isEnabled else { return }
                 offerReport(kind: .shake)
             }
             .modifier(ScreenshotObserver(enabled: options.screenshotPrompt && (model.state?.settings.screenshotEnabled ?? true)) {
