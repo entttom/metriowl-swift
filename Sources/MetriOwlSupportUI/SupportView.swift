@@ -74,7 +74,10 @@ public struct SupportView: View {
     @ViewBuilder private var detail: some View {
         switch selection {
         case let .conversation(id):
+            // Switching rows must not carry a previous thread's messages,
+            // draft, selected photos or preview into the next conversation.
             ConversationView(conversationID: id, model: model)
+                .id(id)
         case .new:
             ComposeView(prepared: model.preparedReport) { result in
                 model.preparedReport = nil

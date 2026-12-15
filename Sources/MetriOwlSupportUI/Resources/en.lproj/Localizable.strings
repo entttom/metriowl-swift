@@ -49,7 +49,9 @@
 "Subject (optional)" = "Subject (optional)";
 "Team" = "Team";
 "The app ended unexpectedly" = "The app ended unexpectedly";
+"The message can have at most 8000 characters." = "The message can have at most 8000 characters.";
 "The picture could not be read." = "The picture could not be read.";
+"The subject can have at most 200 characters." = "The subject can have at most 200 characters.";
 "To be notified about replies, turn on notifications for this app in the Settings app." = "To be notified about replies, turn on notifications for this app in the Settings app.";
 "Undo" = "Undo";
 "Unread replies" = "Unread replies";

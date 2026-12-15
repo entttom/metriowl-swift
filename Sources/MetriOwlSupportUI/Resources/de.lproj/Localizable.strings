@@ -49,7 +49,9 @@
 "Subject (optional)" = "Betreff (optional)";
 "Team" = "Team";
 "The app ended unexpectedly" = "Die App wurde unerwartet beendet";
+"The message can have at most 8000 characters." = "Die Nachricht darf höchstens 8000 Zeichen lang sein.";
 "The picture could not be read." = "Das Bild konnte nicht gelesen werden.";
+"The subject can have at most 200 characters." = "Der Betreff darf höchstens 200 Zeichen lang sein.";
 "To be notified about replies, turn on notifications for this app in the Settings app." = "Um über Antworten benachrichtigt zu werden, schalte Mitteilungen für diese App in der Einstellungen-App ein.";
 "Undo" = "Rückgängig";
 "Unread replies" = "Ungelesene Antworten";

@@ -33,8 +33,6 @@ struct ComposeView: View {
     @State private var errorText: String?
     @FocusState private var focused: Bool
 
-    private let maxImages = 5
-
     var body: some View {
         Form {
             Section {
@@ -47,6 +45,10 @@ struct ComposeView: View {
                 }
                 TextField(tr("Subject (optional)"), text: $subject)
                     .submitLabel(.next)
+                if subject.count > DraftLimits.subject {
+                    Label(tr("The subject can have at most 200 characters."), systemImage: "exclamationmark.circle")
+                        .font(.caption).foregroundStyle(.red)
+                }
             }
 
             Section {
@@ -65,11 +67,11 @@ struct ComposeView: View {
                     }
                 }
             } footer: {
-                Text("\(text.count) / 8000").font(.caption).foregroundStyle(text.count > 8000 ? Color.red : Color.secondary)
+                Text("\(text.count) / \(DraftLimits.body)").font(.caption).foregroundStyle(text.count > DraftLimits.body ? Color.red : Color.secondary)
             }
 
             Section {
-                AttachmentStrip(images: $images, selection: $selection, maxImages: maxImages, onRedact: { redacting = $0 })
+                AttachmentStrip(images: $images, selection: $selection, errorText: $errorText, onRedact: { redacting = $0 })
             } header: {
                 Text(tr("Pictures"))
             } footer: {
@@ -88,6 +90,7 @@ struct ComposeView: View {
                 Section { Text(errorText).foregroundStyle(.red).accessibilityLabel(tr("Error") + ": " + errorText) }
             }
         }
+        .disabled(isSending)
         .navigationTitle(tr("New conversation"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -119,24 +122,15 @@ struct ComposeView: View {
                 redacting = nil
             }
         }
-        .onChange(of: selection) { _, items in
-            Task { await load(items) }
-        }
     }
 
     private var canSend: Bool {
-        !isSending && text.count <= 8000 && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
-    }
-
-    private func load(_ items: [PhotosPickerItem]) async {
-        for item in items {
-            guard images.count < maxImages else { break }
-            if let data = try? await item.loadTransferable(type: Data.self) { images.append(PickedImage(data: data)) }
-        }
-        selection = []
+        !isSending && selection.isEmpty && subject.count <= DraftLimits.subject && text.count <= DraftLimits.body
+            && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
     }
 
     private func send() async {
+        guard canSend else { return }
         isSending = true
         errorText = nil
         defer { isSending = false }
@@ -160,7 +154,7 @@ struct ComposeView: View {
 struct AttachmentStrip: View {
     @Binding var images: [PickedImage]
     @Binding var selection: [PhotosPickerItem]
-    let maxImages: Int
+    @Binding var errorText: String?
     let onRedact: (PickedImage) -> Void
 
     var body: some View {
@@ -169,8 +163,10 @@ struct AttachmentStrip: View {
                 ForEach(images) { image in
                     Thumbnail(image: image, onRedact: { onRedact(image) }, onRemove: { images.removeAll { $0.id == image.id } })
                 }
-                if images.count < maxImages {
-                    PhotosPicker(selection: $selection, maxSelectionCount: maxImages - images.count, matching: .images) {
+                if !selection.isEmpty {
+                    ProgressView().frame(width: 84, height: 84)
+                } else if images.count < DraftLimits.images {
+                    PhotosPicker(selection: $selection, maxSelectionCount: DraftLimits.images - images.count, matching: .images) {
                         VStack(spacing: 4) {
                             Image(systemName: "photo.badge.plus").font(.title2)
                             Text(tr("Add picture")).font(.caption2)
@@ -182,6 +178,21 @@ struct AttachmentStrip: View {
                 }
             }
             .padding(.vertical, 2)
+        }
+        .task(id: selection) {
+            guard !selection.isEmpty else { return }
+            var loaded: [PickedImage] = []
+            for item in selection.prefix(DraftLimits.images - images.count) {
+                let data = try? await item.loadTransferable(type: Data.self)
+                guard !Task.isCancelled else { return }
+                if let data {
+                    loaded.append(PickedImage(data: data))
+                } else {
+                    errorText = tr("The picture could not be read.")
+                }
+            }
+            images.append(contentsOf: loaded)
+            selection = []
         }
     }
 

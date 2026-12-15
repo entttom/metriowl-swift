@@ -23,6 +23,8 @@ struct OutboxItem: Codable, Sendable, Equatable, Identifiable {
     var createdAt: Date
     var attempts: Int = 0
     var nextAttemptAt: Date?
+    /// Unlike local backoff, the server's Retry-After also applies on reconnect.
+    var retryNotBefore: Date?
     /// A permanent failure (4xx): kept so that the app can show it, never retried.
     var failureDetail: String?
 
