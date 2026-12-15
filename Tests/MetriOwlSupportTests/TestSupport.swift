@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import XCTest
 @testable import MetriOwlSupport
 @testable import MetriOwl
@@ -66,7 +68,7 @@ enum Placeholders {
 
 /// Answers requests from a script and records them.
 final class FakeTransport: HTTPTransport, @unchecked Sendable {
-    typealias Handler = @Sendable (URLRequest, Int) throws -> (Int, Data, [String: String])
+    typealias Handler = @Sendable (URLRequest, Int) async throws -> (Int, Data, [String: String])
 
     private let lock = NSLock()
     private var recorded: [URLRequest] = []
@@ -82,7 +84,7 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let index = lock.withLock { () -> Int in recorded.append(request); return recorded.count - 1 }
-        let (status, data, headers) = try handler(request, index)
+        let (status, data, headers) = try await handler(request, index)
         return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!)
     }
 

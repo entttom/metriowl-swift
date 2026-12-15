@@ -2,6 +2,13 @@ import Foundation
 import MetriOwl
 import Network
 
+/// Shared by the protocol client and the two support editors.
+package enum DraftLimits {
+    package static let body = 8_000
+    package static let subject = 200
+    package static let images = 5
+}
+
 /// A message the user wrote that has not reached the server yet.
 public struct PendingMessage: Sendable, Hashable, Identifiable {
     public let id: String
@@ -121,7 +128,7 @@ public actor SupportCenter {
     private var foreground = true
     private var chatOpen = false
     private var pollTask: Task<Void, Never>?
-    private var outboxTask: Task<Void, Never>?
+    private var outboxTask: Task<[String: ItemOutcome], Never>?
     private var continuations: [UUID: AsyncStream<SupportUpdate>.Continuation] = [:]
     private var monitor: NWPathMonitor?
     private var appStateProvider: (@Sendable () -> JSONValue?)?
@@ -267,6 +274,7 @@ public actor SupportCenter {
         if !foreground, reason == .poll { return persistence.state }
         if staysUnregistered { return persistence.state }
         let now = clock()
+        if let floor = nextPollFloor, now < floor { return persistence.state }
         if reason != .manual, reason != .chatOpen, let last = lastStateRefresh, now.timeIntervalSince(last) < Self.minimumStateInterval {
             return persistence.state
         }
@@ -274,20 +282,20 @@ public actor SupportCenter {
         do {
             let etag = persistence.etag
             let (data, response) = try await authenticated { api, secret in api.state(secret: secret, etag: etag) }
-            if response.statusCode == 304 {
-                stateFailures = 0
-                return persistence.state
+            if response.statusCode != 304 {
+                let (api, _) = try api()
+                let state = try api.decode(SupportState.self, data, response)
+                persistence.state = state
+                persistence.etag = response.value(forHTTPHeaderField: "ETag")
+                save()
+                publish(.state(state))
             }
-            let (api, _) = try api()
-            let state = try api.decode(SupportState.self, data, response)
-            persistence.state = state
-            persistence.etag = response.value(forHTTPHeaderField: "ETag")
-            save()
+            // An unchanged state is also a successful poll. Local work can still be due.
             stateFailures = 0
-            publish(.state(state))
+            nextPollFloor = nil
             await syncPushTokenIfNeeded()
             await flushOutbox()
-            return state
+            return persistence.state
         } catch let error as SupportError {
             stateFailures += 1
             if case let .api(_, _, _, retryAfter) = error, let retryAfter { nextPollFloor = clock().addingTimeInterval(retryAfter) }
@@ -455,7 +463,7 @@ public actor SupportCenter {
     }
 
     /// Whether anything waits to be sent.
-    public var hasPending: Bool { !persistence.outbox.isEmpty }
+    public var hasPending: Bool { persistence.outbox.contains { !$0.isFailed } }
 
     /// Deletes a queued message (also a failed one).
     public func discardPending(id: String) {
@@ -471,17 +479,17 @@ public actor SupportCenter {
         if trimmed.isEmpty, !hasImages {
             throw SupportError.api(status: 422, code: "message_required", detail: "Write a message or add a picture.", retryAfter: nil)
         }
-        if body.count > 8000 {
+        if body.count > DraftLimits.body {
             throw SupportError.api(status: 422, code: "message_too_long", detail: "The message is too long.", retryAfter: nil)
         }
-        if subject.count > 200 {
+        if subject.count > DraftLimits.subject {
             throw SupportError.api(status: 422, code: "subject_too_long", detail: "The subject is too long.", retryAfter: nil)
         }
     }
 
     private func makeItem(_ kind: OutboxItem.Kind, conversationID: String?, body: String, images: [DraftImage],
                           diagnostics: Bool, sessionOverride: String?) throws -> OutboxItem {
-        guard images.count <= 5 else {
+        guard images.count <= DraftLimits.images else {
             throw SupportError.api(status: 413, code: "too_many_attachments", detail: "At most 5 pictures per message.", retryAfter: nil)
         }
         let id = UUID().uuidString.lowercased()
@@ -496,11 +504,17 @@ public actor SupportCenter {
             }
         }
         // Every picture is re-encoded here, before it is written to disk: no metadata, covered areas really black.
-        for (index, image) in images.enumerated() {
-            let clean = try ImageSanitizer.sanitize(image.data, redactions: image.redactions)
-            let name = "\(id)-\(index).\(clean.filenameExtension)"
-            try storage.writeImage(clean.data, name: name)
-            item.imageFiles.append(.init(file: name, contentType: clean.contentType))
+        do {
+            for (index, image) in images.enumerated() {
+                let clean = try ImageSanitizer.sanitize(image.data, redactions: image.redactions)
+                let name = "\(id)-\(index).\(clean.filenameExtension)"
+                try storage.writeImage(clean.data, name: name)
+                item.imageFiles.append(.init(file: name, contentType: clean.contentType))
+            }
+        } catch {
+            // No outbox item owns these files if a later image fails.
+            item.imageFiles.forEach { storage.removeImage(name: $0.file) }
+            throw error
         }
         return item
     }
@@ -530,8 +544,15 @@ public actor SupportCenter {
         persistence.outbox.append(item)
         save()
         publish(.outbox)
-        let outcomes = await flushOutbox(ignoreSchedule: true)
-        return outcomes[item.id] ?? .queued
+        let outcomes = await flushOutbox()
+        let outcome = outcomes[item.id] ?? .queued
+        if case .queued = outcome, !persistence.outbox.contains(where: { $0.id == item.id }) {
+            throw CancellationError() // discarded while the request was in flight
+        }
+        // An immediate refusal goes back to the editor. A later refusal must
+        // remain visible in the outbox because there is no waiting editor.
+        if case .failed = outcome { discardPending(id: item.id) }
+        return outcome
     }
 
     // MARK: Outbox
@@ -539,47 +560,36 @@ public actor SupportCenter {
     /// Sends what waits in the queue, oldest first. Stops at the first item that must wait (no connection, 429, 5xx) to keep the order.
     @discardableResult
     func flushOutbox(ignoreSchedule: Bool = false) async -> [String: ItemOutcome] {
-        if let outboxTask { await outboxTask.value }
-        var outcomes: [String: ItemOutcome] = [:]
-        guard configurationProvider() != nil else { return outcomes }
-        let task = Task { [self] in
-            let result = await processOutbox(ignoreSchedule: ignoreSchedule)
-            setOutcomes(result)
-        }
+        // The worker picks up messages added during delivery. All callers
+        // must see the same results, including the ones for those messages.
+        if let outboxTask { return await outboxTask.value }
+        guard configurationProvider() != nil, hasPending else { return [:] }
+        let task = Task { await processOutbox(ignoreSchedule: ignoreSchedule) }
         outboxTask = task
-        await task.value
-        outboxTask = nil
-        outcomes = lastOutcomes
-        lastOutcomes = [:]
-        return outcomes
+        return await task.value
     }
 
-    private var lastOutcomes: [String: ItemOutcome] = [:]
-    private func setOutcomes(_ outcomes: [String: ItemOutcome]) { lastOutcomes = outcomes }
-
     private func processOutbox(ignoreSchedule: Bool) async -> [String: ItemOutcome] {
+        defer { outboxTask = nil }
         var outcomes: [String: ItemOutcome] = [:]
-        var changed = false
-        var index = 0
-        while index < persistence.outbox.count {
-            var item = persistence.outbox[index]
-            if item.isFailed { index += 1; continue }
+        while var item = persistence.outbox.first(where: { !$0.isFailed }) {
+            if let floor = item.retryNotBefore, floor > clock() { break }
             if !ignoreSchedule, let next = item.nextAttemptAt, next > clock() { break }
             do {
                 let result = try await deliver(item)
-                persistence.outbox.removeAll { $0.id == item.id }
-                item.imageFiles.forEach { storage.removeImage(name: $0.file) }
                 outcomes[item.id] = .sent(result)
-                changed = true
-                save()
+                discardPending(id: item.id)
                 if let conversationID = result.conversation?.id ?? result.message?.conversationId { publish(.conversation(conversationID)) }
-                publish(.outbox)
             } catch let error as SupportError {
-                changed = true
+                // While delivery was suspended, the user may have discarded
+                // this item or another one before it. Never reuse an index.
+                guard let index = persistence.outbox.firstIndex(where: { $0.id == item.id }) else { continue }
                 if error.isRetryable {
                     item.attempts += 1
-                    item.nextAttemptAt = clock().addingTimeInterval(Backoff.outbox.delay(failures: item.attempts - 1, retryAfter: error.retryAfter,
-                                                                                    jitter: Double.random(in: 0 ... 1)))
+                    let now = clock()
+                    item.retryNotBefore = error.retryAfter.map { now.addingTimeInterval($0) }
+                    let delay = Backoff.outbox.delay(failures: item.attempts - 1, retryAfter: error.retryAfter, jitter: Double.random(in: 0 ... 1))
+                    item.nextAttemptAt = now.addingTimeInterval(delay)
                     persistence.outbox[index] = item
                     outcomes[item.id] = .queued
                     save()
@@ -588,26 +598,18 @@ public actor SupportCenter {
                 }
                 if item.kind == .receipt {
                     // Unknown or withdrawn announcement: nothing to report any more.
-                    persistence.outbox.remove(at: index)
-                    save()
+                    discardPending(id: item.id)
                     continue
                 }
                 item.failureDetail = error.errorDescription ?? "Failed"
                 persistence.outbox[index] = item
                 outcomes[item.id] = .failed(error)
                 save()
-                // A failed item leaves the queue: the caller shows the error, nothing is retried.
-                persistence.outbox.remove(at: index)
-                item.imageFiles.forEach { storage.removeImage(name: $0.file) }
-                save()
                 publish(.outbox)
-                continue
             } catch {
                 break
             }
-            // `index` stays: the item was removed.
         }
-        if changed { publish(.outbox) }
         return outcomes
     }
 
@@ -642,7 +644,7 @@ public actor SupportCenter {
     private func makePayload(_ item: OutboxItem) throws -> MessagePayload {
         var images: [PreparedImage] = []
         for (index, queued) in item.imageFiles.enumerated() {
-            guard let data = storage.readImage(name: queued.file) else { continue }
+            guard let data = storage.readImage(name: queued.file) else { throw SupportError.invalidImage }
             let ext = queued.contentType == "image/png" ? "png" : "jpg"
             images.append(PreparedImage(data: data, contentType: queued.contentType, filename: "image-\(index + 1).\(ext)"))
         }
@@ -674,7 +676,7 @@ public actor SupportCenter {
             persistence.outbox.append(item)
         }
         save()
-        await flushOutbox(ignoreSchedule: true)
+        await flushOutbox()
     }
 
     // MARK: Push token

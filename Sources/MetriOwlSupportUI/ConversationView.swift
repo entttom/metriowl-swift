@@ -60,8 +60,9 @@ struct ConversationView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .task(id: conversationID) { await load(markRead: true) }
-        .task(id: model.state?.unread) { await load(markRead: true, quiet: true) }
+        // The parent keys this view by conversation ID. This task already
+        // runs on first appearance, so a second initial fetch is unnecessary.
+        .task(id: model.state?.unread) { await load(markRead: true, quiet: conversation != nil) }
         .sheet(item: $redacting) { image in
             RedactionEditor(imageData: image.data, redactions: image.redactions) { rects in
                 if let index = images.firstIndex(where: { $0.id == image.id }) { images[index].redactions = rects }
@@ -76,7 +77,6 @@ struct ConversationView: View {
                 }
             }
         }
-        .onChange(of: selection) { _, items in Task { await loadPhotos(items) } }
     }
 
     @ViewBuilder private var header: some View {
@@ -96,13 +96,17 @@ struct ConversationView: View {
 
     private var inputBar: some View {
         VStack(spacing: 6) {
-            if !images.isEmpty {
-                AttachmentStrip(images: $images, selection: $selection, maxImages: 5, onRedact: { redacting = $0 })
+            if text.count > DraftLimits.body {
+                Label(tr("The message can have at most 8000 characters."), systemImage: "exclamationmark.circle")
+                    .font(.caption).foregroundStyle(.red)
+            }
+            if !images.isEmpty || !selection.isEmpty {
+                AttachmentStrip(images: $images, selection: $selection, errorText: $errorText, onRedact: { redacting = $0 })
                     .padding(.horizontal)
             }
             HStack(alignment: .bottom, spacing: 8) {
-                if images.isEmpty {
-                    PhotosPicker(selection: $selection, maxSelectionCount: 5, matching: .images) {
+                if images.isEmpty && selection.isEmpty {
+                    PhotosPicker(selection: $selection, maxSelectionCount: DraftLimits.images, matching: .images) {
                         Image(systemName: "photo.badge.plus").font(.title3)
                     }
                     .buttonStyle(.plain)
@@ -127,17 +131,20 @@ struct ConversationView: View {
             }
             .padding(.horizontal)
         }
+        .disabled(isSending)
         .padding(.vertical, 8)
         .background(.bar)
     }
 
     private var canSend: Bool {
-        !isSending && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
+        !isSending && selection.isEmpty && text.count <= DraftLimits.body
+            && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
     }
 
     private func load(markRead: Bool, quiet: Bool = false) async {
         do {
             let loaded = try await SupportCenter.shared.conversation(id: conversationID)
+            guard !Task.isCancelled else { return }
             conversation = loaded
             errorText = nil
             if markRead, loaded.unread > 0 {
@@ -145,20 +152,14 @@ struct ConversationView: View {
                 await model.refreshState(.chatOpen)
             }
         } catch let error as SupportError {
-            if !quiet || conversation == nil { errorText = error.errorDescription }
+            if !Task.isCancelled, !quiet || conversation == nil { errorText = error.errorDescription }
         } catch {
-            if !quiet || conversation == nil { errorText = error.localizedDescription }
+            if !Task.isCancelled, !quiet || conversation == nil { errorText = error.localizedDescription }
         }
-    }
-
-    private func loadPhotos(_ items: [PhotosPickerItem]) async {
-        for item in items where images.count < 5 {
-            if let data = try? await item.loadTransferable(type: Data.self) { images.append(PickedImage(data: data)) }
-        }
-        selection = []
     }
 
     private func send() async {
+        guard canSend else { return }
         isSending = true
         defer { isSending = false }
         let draft = MessageDraft(body: text, images: images.map(\.draft), diagnosticsConsent: false)

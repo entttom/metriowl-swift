@@ -1,3 +1,4 @@
+import ImageIO
 import XCTest
 @testable import MetriOwlSupport
 @testable import MetriOwl
@@ -167,6 +168,34 @@ final class SupportCenterTests: XCTestCase {
         XCTAssertEqual(state?.announcements.first?.title, "Der dunkle Modus ist da")
     }
 
+    func testNotModifiedStillRetriesPushTokenAndDueMessages() async throws {
+        let online = Flag()
+        let clock = Clock()
+        let transport = FakeTransport { request, _ in
+            if request.url!.path.hasSuffix("/register") { return fixtureResponse("01_register") }
+            if request.url!.path.hasSuffix("/state") {
+                return fixtureResponse(request.value(forHTTPHeaderField: "If-None-Match") == nil
+                                       ? "02_state_empty" : "04_state_not_modified")
+            }
+            guard online.value else { throw SupportError.transport("offline") }
+            return fixtureResponse(request.url!.path.hasSuffix("/push-token") ? "13_push_token_put" : "09_message_send")
+        }
+        let (center, _, _) = makeCenter(transport: transport, clock: { clock.now })
+        let cached = await center.refreshState()
+        await center.registerPushToken(Data(repeating: 0xAB, count: 32))
+        _ = try await center.send(MessageDraft(body: "hello"), in: Placeholders.conversation)
+
+        online.value = true
+        clock.advance(10)
+        let state = await center.refreshState(reason: .poll)
+        XCTAssertNotNil(transport.requests(path: "/state").last?.value(forHTTPHeaderField: "If-None-Match"))
+        XCTAssertEqual(state, cached)
+        XCTAssertEqual(transport.requests(path: "/push-token").count, 2)
+        XCTAssertEqual(transport.requests(path: "/messages").count, 2)
+        let pending = await center.pendingMessages()
+        XCTAssertTrue(pending.isEmpty)
+    }
+
     func testNoPollingInTheBackground() async throws {
         let transport = FakeTransport { request, _ in
             request.url!.path.hasSuffix("/register") ? fixtureResponse("01_register") : fixtureResponse("02_state_empty")
@@ -192,7 +221,97 @@ final class SupportCenterTests: XCTestCase {
         XCTAssertEqual(transport.requests(path: "/state").count, 2)
     }
 
+    func testOpeningChatAndManualRefreshRespectServerRetryAfter() async throws {
+        let clock = Clock()
+        let transport = FakeTransport { request, _ in
+            if request.url!.path.hasSuffix("/register") { return fixtureResponse("01_register") }
+            return (429, Data(), ["Retry-After": "120"])
+        }
+        let (center, _, _) = makeCenter(transport: transport, clock: { clock.now })
+        await center.refreshState(reason: .launch)
+        await center.refreshState(reason: .chatOpen)
+        clock.advance(119)
+        await center.refreshState(reason: .manual)
+        XCTAssertEqual(transport.requests(path: "/state").count, 1)
+        clock.advance(1)
+        await center.refreshState(reason: .manual)
+        XCTAssertEqual(transport.requests(path: "/state").count, 2)
+    }
+
     // MARK: Queue
+
+    func testConcurrentSubmissionsShareDeliveryResults() async throws {
+        let (started, start) = AsyncStream<Void>.makeStream()
+        let (resume, release) = AsyncStream<Void>.makeStream()
+        let transport = FakeTransport { request, _ in
+            if request.url!.path.hasSuffix("/register") { return fixtureResponse("01_register") }
+            start.finish()
+            for await _ in resume {}
+            return fixtureResponse("09_message_send")
+        }
+        let (center, _, _) = makeCenter(transport: transport)
+        let first = Task { try await center.send(MessageDraft(body: "one"), in: Placeholders.conversation) }
+        for await _ in started {}
+        var updates = await center.updates().makeAsyncIterator()
+        let second = Task { try await center.send(MessageDraft(body: "two"), in: Placeholders.conversation) }
+        let update = await updates.next()
+        XCTAssertEqual(update, .outbox)
+        release.finish()
+
+        guard case .sent = try await first.value else { return XCTFail("first not sent") }
+        guard case .sent = try await second.value else { return XCTFail("second not sent") }
+        XCTAssertEqual(transport.requests(path: "/messages").count, 2)
+    }
+
+    func testDiscardDuringDeliveryDoesNotOverwriteTheNextMessage() async throws {
+        let (started, start) = AsyncStream<Void>.makeStream()
+        let (resume, release) = AsyncStream<Void>.makeStream()
+        let transport = FakeTransport { request, _ in
+            if request.url!.path.hasSuffix("/register") { return fixtureResponse("01_register") }
+            start.finish()
+            for await _ in resume {}
+            throw SupportError.transport("offline")
+        }
+        let (center, storage, _) = makeCenter(transport: transport)
+        let first = Task { try await center.send(MessageDraft(body: "one"), in: Placeholders.conversation) }
+        for await _ in started {}
+        let pending = await center.pendingMessages()
+        let discarded = try XCTUnwrap(pending.first)
+        var updates = await center.updates().makeAsyncIterator()
+        let second = Task { try await center.send(MessageDraft(body: "two"), in: Placeholders.conversation) }
+        let update = await updates.next()
+        XCTAssertEqual(update, .outbox)
+        await center.discardPending(id: discarded.id)
+        release.finish()
+        do {
+            _ = try await first.value
+            XCTFail("discarded message must not be reported as queued")
+        } catch is CancellationError {}
+        _ = try await second.value
+
+        XCTAssertEqual(storage.load().outbox.map(\.body), ["two"])
+    }
+
+    func testBackgroundRejectionStaysVisibleUntilDiscarded() async throws {
+        let online = Flag()
+        let transport = FakeTransport { request, _ in
+            if request.url!.path.hasSuffix("/register") { return fixtureResponse("01_register") }
+            guard online.value else { throw SupportError.transport("offline") }
+            return fixtureResponse("19_error_not_found")
+        }
+        let (center, storage, _) = makeCenter(transport: transport)
+        guard case let .queued(item) = try await center.send(MessageDraft(body: "hello"), in: Placeholders.conversation)
+        else { return XCTFail("expected .queued") }
+        online.value = true
+        await center.flushOutbox(ignoreSchedule: true)
+        await center.flushOutbox(ignoreSchedule: true)
+        let pending = await center.pendingMessages()
+        XCTAssertEqual(pending.first?.id, item.id)
+        XCTAssertNotNil(pending.first?.failureDetail)
+        XCTAssertEqual(transport.requests(path: "/messages").count, 2, "do not retry a permanent rejection")
+        await center.discardPending(id: item.id)
+        XCTAssertTrue(storage.load().outbox.isEmpty)
+    }
 
     func testMessageIsSentWithIdempotencyKeyAndNothingStaysQueued() async throws {
         let transport = FakeTransport { request, _ in
@@ -256,11 +375,13 @@ final class SupportCenterTests: XCTestCase {
         guard case .queued = result else { return XCTFail("expected .queued") }
 
         await center.flushOutbox()   // scheduled for later: not sent yet
+        await center.flushOutbox(ignoreSchedule: true)  // reconnect must respect Retry-After
+        _ = try await center.send(MessageDraft(body: "second"), in: Placeholders.conversation)
         XCTAssertEqual(transport.requests(path: "/messages").count, 1)
 
         clock.advance(121)
         await center.flushOutbox()
-        XCTAssertEqual(transport.requests(path: "/messages").count, 2)
+        XCTAssertEqual(transport.requests(path: "/messages").count, 3)
         let has = await center.hasPending
         XCTAssertFalse(has)
     }
@@ -313,6 +434,19 @@ final class SupportCenterTests: XCTestCase {
         XCTAssertFalse(has)
     }
 
+    func testMissingQueuedPictureDoesNotSendAnIncompleteMessage() async {
+        let transport = FakeTransport { _, _ in fixtureResponse("09_message_send") }
+        let (_, storage, _) = makeCenter(transport: transport)
+        let item = OutboxItem(id: "pending", idempotencyKey: "key", kind: .sendMessage, conversationID: Placeholders.conversation,
+                              body: "see picture", imageFiles: [.init(file: "missing.jpg", contentType: "image/jpeg")], createdAt: Date())
+        storage.save(SupportPersistence(outbox: [item]))
+        let (center, _, _) = makeCenter(transport: transport, directory: storage.directory)
+        await center.flushOutbox()
+        let pending = await center.pendingMessages()
+        XCTAssertEqual(pending.first?.failureDetail, SupportError.invalidImage.errorDescription)
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
     func testPictureIsReencodedWithoutMetadataBeforeItIsQueuedAndUploaded() async throws {
         let transport = FakeTransport { request, _ in
             if request.url!.path.hasSuffix("/register") { return fixtureResponse("01_register") }
@@ -331,6 +465,20 @@ final class SupportCenterTests: XCTestCase {
         XCTAssertEqual(parts.count, 1)
         XCTAssertFalse(hasMetadata(parts[0]), "uploaded picture carries no EXIF/GPS")
         XCTAssertFalse(String(decoding: body, as: UTF8.self).contains("secret place"))
+    }
+
+    func testInvalidSecondPictureDoesNotLeaveTheFirstOnDisk() async throws {
+        let transport = FakeTransport { _, _ in fixtureResponse("01_register") }
+        let (center, storage, _) = makeCenter(transport: transport)
+        let draft = MessageDraft(body: "hello", images: [DraftImage(data: makeJPEG()), DraftImage(data: Data())])
+        do {
+            _ = try await center.send(draft, in: Placeholders.conversation)
+            XCTFail("expected invalid image")
+        } catch let error as SupportError {
+            XCTAssertEqual(error, .invalidImage)
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: storage.outboxDirectory.path).isEmpty)
     }
 
     // MARK: Announcements
