@@ -68,12 +68,14 @@ public enum ImageSanitizer {
             let clipped = redaction.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
             guard !clipped.isNull, clipped.width > 0, clipped.height > 0 else { continue }
             // CoreGraphics counts from the bottom; the normalized rectangles count from the top.
-            let rect = CGRect(
-                x: (clipped.minX * Double(width)).rounded(.down),
-                y: ((1 - clipped.maxY) * Double(height)).rounded(.down),
-                width: (clipped.width * Double(width)).rounded(.up) + 1,
-                height: (clipped.height * Double(height)).rounded(.up) + 1
-            )
+            // Spelled out in CGFloat: mixing CGFloat and Double here is ambiguous for the Swift 6.2 compiler (Xcode 26).
+            let pixelWidth = CGFloat(width)
+            let pixelHeight = CGFloat(height)
+            let left: CGFloat = (clipped.minX * pixelWidth).rounded(.down)
+            let bottom: CGFloat = ((1 - clipped.maxY) * pixelHeight).rounded(.down)
+            let boxWidth: CGFloat = (clipped.width * pixelWidth).rounded(.up) + 1
+            let boxHeight: CGFloat = (clipped.height * pixelHeight).rounded(.up) + 1
+            let rect = CGRect(x: left, y: bottom, width: boxWidth, height: boxHeight)
             context.fill(rect)
         }
 

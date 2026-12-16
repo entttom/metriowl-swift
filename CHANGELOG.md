@@ -1,3 +1,7 @@
+## 0.3.1 (MetriOwl)
+
+* Builds with Xcode 26 again: the redaction rectangle in `ImageSanitizer` no longer mixes `CGFloat` and `Double`, which the Swift 6.2 compiler rejected as `ambiguous use of operator '+'`
+
 ## 0.3.0 (MetriOwl)
 
 * Users can turn off shake-to-report: `SupportView` shows a "Shake to report a problem" switch when the app uses `MessengerOptions(shakeToReport: true)` and the team allows it; `MetriOwlShakeToggle` and `MetriOwlShakeSetting` put the same choice into your own settings
