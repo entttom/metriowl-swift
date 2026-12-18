@@ -1,3 +1,7 @@
+## 0.3.3 (MetriOwl)
+
+* With `InitOptions(sendsInstallationId: false)` the SDK no longer writes `analytics-installation-id` at start: the id is created only when the support modules first read `MetriOwl.shared.configuration`, so an app that only sends events stores nothing on the device (as with the Aptabase SDK)
+
 ## 0.3.2 (MetriOwl)
 
 * The analytics product `MetriOwl` runs on watchOS 26, so watch apps can send events without the Aptabase SDK; `MetriOwlSupport` and `MetriOwlSupportUI` stay iPhone, iPad and Mac only

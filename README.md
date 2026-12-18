@@ -18,7 +18,7 @@ Requires iOS 26, iPadOS 26 or macOS 26, Swift 6.2. The analytics product `MetriO
 Swift Package Manager, in Xcode (File > Add Package Dependencies) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/entttom/metriowl-swift", from: "0.3.2")
+.package(url: "https://github.com/entttom/metriowl-swift", from: "0.3.3")
 ```
 
 ## Analytics
@@ -34,7 +34,8 @@ The host is required: there is no hosted MetriOwl service you could reach withou
 property to every event. It reads the id from `Application Support/analytics-installation-id`, the file the Aptabase
 wrapper pattern uses, so an app moving from the Aptabase SDK keeps its installation (a test covers this).
 `InitOptions(host: ..., sendsInstallationId: false)` sends events without it; MetriOwl then counts sessions instead of
-installations. The id stays on the device for support.
+installations. The id is then stored on the device only when the support modules first need it, so an app
+that only sends events stores nothing.
 
 ## Support
 

@@ -77,6 +77,26 @@ final class InstallationIdentityTests: XCTestCase {
         XCTAssertTrue(InitOptions().sendsInstallationId)
         XCTAssertFalse(InitOptions(sendsInstallationId: false).sendsInstallationId)
     }
+
+    func testStoresNothingWhileEventsGoWithoutTheId() {
+        let client = MetriOwl(installationFileURL: file)
+        client.initialize(appKey: "A-SH-0000000000", with: InitOptions(host: "https://invalid.invalid", sendsInstallationId: false))
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "an app that only sends events stores no id")
+
+        let id = client.configuration?.installationID
+        XCTAssertNotNil(id, "the support modules still get an id when they ask")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), id, "and it is stored from then on")
+        XCTAssertEqual(client.configuration?.installationID, id)
+    }
+
+    func testStoresTheIdAtStartWhenEventsCarryIt() {
+        let client = MetriOwl(installationFileURL: file)
+        client.initialize(appKey: "A-SH-0000000000", with: InitOptions(host: "https://invalid.invalid"))
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), client.configuration?.installationID)
+    }
 }
 
 final class FatalErrorMarkerTests: XCTestCase {
@@ -94,4 +114,5 @@ final class FatalErrorMarkerTests: XCTestCase {
         FatalErrorMarker.record(sessionID: "s", message: String(repeating: "x", count: 1000), fileURL: url)
         XCTAssertEqual(FatalErrorMarker.take(fileURL: url)?.message.count, 300)
     }
+
 }

@@ -33,16 +33,54 @@ public final class MetriOwl: NSObject, @unchecked Sendable {
         var env = EnvironmentInfo.current()
         var client: MetriOwlClient?
         var configuration: MetriOwlConfiguration?
+        /// Set instead of `configuration` while events go without `installation_id` and nobody asked for the id yet.
+        var pendingConfiguration: PendingConfiguration?
         var observers = ObserverTokens()
     }
 
+    /// Everything of a ``MetriOwlConfiguration`` except the installation id, which is resolved on first use.
+    private struct PendingConfiguration {
+        let appKey: String
+        let baseURL: URL
+        let installationIDOverride: String?
+        let appVersion: String
+        let appBuildNumber: String
+        let locale: String
+    }
+
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
+    private let installationFileURL: URL
 
     /// The shared client instance.
     @objc public static let shared = MetriOwl()
 
+    override convenience init() {
+        self.init(installationFileURL: InstallationIdentity.defaultFileURL())
+    }
+
+    init(installationFileURL: URL) {
+        self.installationFileURL = installationFileURL
+        super.init()
+    }
+
     /// The settings the client was initialized with, or `nil` while tracking is disabled.
-    public var configuration: MetriOwlConfiguration? { state.withLock { $0.configuration } }
+    ///
+    /// With `InitOptions(sendsInstallationId: false)` the installation id is stored on the device only when this is
+    /// read for the first time (the support modules do that), so an app that only sends events stores nothing.
+    public var configuration: MetriOwlConfiguration? {
+        state.withLock { state in
+            if state.configuration == nil, let pending = state.pendingConfiguration {
+                state.configuration = MetriOwlConfiguration(
+                    appKey: pending.appKey, baseURL: pending.baseURL,
+                    installationID: InstallationIdentity.resolve(fileURL: installationFileURL,
+                                                                 override: pending.installationIDOverride),
+                    appVersion: pending.appVersion, appBuildNumber: pending.appBuildNumber, locale: pending.locale
+                )
+                state.pendingConfiguration = nil
+            }
+            return state.configuration
+        }
+    }
 
     /// The id of the current analytics session, or `nil` while tracking is disabled.
     public var sessionID: String? { state.withLock { $0.client?.currentSessionId } }
@@ -67,7 +105,10 @@ public final class MetriOwl: NSObject, @unchecked Sendable {
             return
         }
 
-        let installationID = InstallationIdentity.resolve(override: options?.installationId)
+        let sendsInstallationID = options?.sendsInstallationId ?? true
+        let installationID: String? = sendsInstallationID
+            ? InstallationIdentity.resolve(fileURL: installationFileURL, override: options?.installationId)
+            : nil
 
         let (env, oldObservers, oldClient): (EnvironmentInfo, ObserverTokens, MetriOwlClient?) = state.withLock { state in
             if let trackingMode = options?.trackingMode, trackingMode != .readFromEnvironment {
@@ -82,17 +123,24 @@ public final class MetriOwl: NSObject, @unchecked Sendable {
         }
         for observer in oldObservers.list { NotificationCenter.default.removeObserver(observer) }
 
-        let configuration = MetriOwlConfiguration(
-            appKey: appKey, baseURL: baseURL, installationID: installationID,
+        let pending = PendingConfiguration(
+            appKey: appKey, baseURL: baseURL, installationIDOverride: options?.installationId,
             appVersion: env.appVersion, appBuildNumber: env.appBuildNumber, locale: env.locale
         )
+        let configuration = installationID.map { id in
+            MetriOwlConfiguration(
+                appKey: appKey, baseURL: baseURL, installationID: id,
+                appVersion: env.appVersion, appBuildNumber: env.appBuildNumber, locale: env.locale
+            )
+        }
 
         if let oldClient { Task { @MainActor in oldClient.stopPolling() } }
         let client = MetriOwlClient(appKey: appKey, baseUrl: trimmedBase, env: env, options: options,
-                                    installationId: (options?.sendsInstallationId ?? true) ? installationID : nil)
+                                    installationId: installationID)
         state.withLock { state in
             state.client = client
             state.configuration = configuration
+            state.pendingConfiguration = configuration == nil ? pending : nil
         }
 
         let center = NotificationCenter.default
