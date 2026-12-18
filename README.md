@@ -4,7 +4,8 @@ Usage analytics, in-app support, announcements and push for iOS, iPadOS and macO
 [MetriOwl](https://metriowl.com) server. The analytics core is a fork of
 [aptabase-swift](https://github.com/aptabase/aptabase-swift) (MIT, see `LICENSE`); the support parts are new.
 
-Requires iOS 26, iPadOS 26 or macOS 26, Swift 6.2.
+Requires iOS 26, iPadOS 26 or macOS 26, Swift 6.2. The analytics product `MetriOwl` also runs on watchOS 26;
+`MetriOwlSupport` and `MetriOwlSupportUI` are for iPhone, iPad and Mac.
 
 | Product | What it is for |
 | --- | --- |
@@ -17,10 +18,8 @@ Requires iOS 26, iPadOS 26 or macOS 26, Swift 6.2.
 Swift Package Manager, in Xcode (File > Add Package Dependencies) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/entttom/metriowl-swift", from: "0.1.0")
+.package(url: "https://github.com/entttom/metriowl-swift", from: "0.3.2")
 ```
-
-Until the repository is public, use a local path: `.package(path: "../metriowl-swift")`.
 
 ## Analytics
 

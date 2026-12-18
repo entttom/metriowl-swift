@@ -1,3 +1,8 @@
+## 0.3.2 (MetriOwl)
+
+* The analytics product `MetriOwl` runs on watchOS 26, so watch apps can send events without the Aptabase SDK; `MetriOwlSupport` and `MetriOwlSupportUI` stay iPhone, iPad and Mac only
+* CI builds `MetriOwl` for watchOS
+
 ## 0.3.1 (MetriOwl)
 
 * Builds with Xcode 26 again: the redaction rectangle in `ImageSanitizer` no longer mixes `CGFloat` and `Double`, which the Swift 6.2 compiler rejected as `ambiguous use of operator '+'`

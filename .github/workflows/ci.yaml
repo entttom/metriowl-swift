@@ -22,3 +22,11 @@ jobs:
       - uses: actions/checkout@v5
       - name: Xcode build
         run: xcodebuild -scheme MetriOwl-Package -destination 'generic/platform=iOS Simulator' build
+
+  watchos:
+    name: Build MetriOwl for watchOS
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - name: Xcode build
+        run: xcodebuild -scheme MetriOwl -destination 'generic/platform=watchOS Simulator' build
